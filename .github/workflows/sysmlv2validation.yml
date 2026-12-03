@@ -747,6 +747,8 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
+      # OpenSysML release to install.
+      OPENSYSML_VERSION: v0.13.0
       # Computed values to evaluate, one expression per line.
       OPENSYSML_EXPRESSIONS: |
         rock::AxleAssembly::transmission.transmissionRatio
@@ -765,16 +767,34 @@ jobs:
       - name: Create report directory
         run: mkdir -p reports
 
-      # The release tag is the OpenSysML version installed; it validates
-      # against the standard library bundled with that release.
+      # Installs the pinned OpenSysML release with its own installer; the
+      # model validates against the standard library bundled with it.
+      - name: Install OpenSysML
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          curl -fsSL \
+            "https://raw.githubusercontent.com/Open-MBEE/OpenSysML/${OPENSYSML_VERSION}/install.sh" \
+            -o "${RUNNER_TEMP}/opensysml-install.sh"
+          sh "${RUNNER_TEMP}/opensysml-install.sh" \
+            --version "${OPENSYSML_VERSION}" \
+            --tools sysml \
+            --prefix "${RUNNER_TEMP}/opensysml"
+          echo "${RUNNER_TEMP}/opensysml/bin" >> "${GITHUB_PATH}"
+
       - name: Validate model
         id: validation
-        uses: Open-MBEE/OpenSysML@v0.13.0
-        with:
-          path: .
-          format: sarif
-          sarif-file: reports/opensysml.sarif
-          upload-sarif: "false"
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          sysml -version
+          STATUS=0
+          sysml -validate -format sarif -o reports/opensysml.sarif . || STATUS=$?
+          echo "exit-code=${STATUS}" >> "${GITHUB_OUTPUT}"
 
       # ------------------------------------------------------------
       # Evaluate the model's computed values (reported, not enforced)
@@ -946,11 +966,20 @@ jobs:
           retention-days: 30
 
       # The validation step already fails the job on a validation error.
-      - name: Enforce requirements
+      - name: Enforce validation and requirements
         if: always()
         shell: bash
         run: |
+          FAILED=0
+
+          if [[ "${{ steps.validation.outputs.exit-code }}" != "0" ]]; then
+            echo "::error::OpenSysML model validation failed."
+            FAILED=1
+          fi
+
           if [[ "${{ steps.requirements.outputs.failed }}" != "0" ]]; then
             echo "::error::OpenSysML requirement evaluation failed."
-            exit 1
+            FAILED=1
           fi
+
+          exit "${FAILED}"
