@@ -37,6 +37,7 @@ jobs:
       # Install pre-built sysml-toolkit release binary
       # ------------------------------------------------------------
       - name: Install sysml-toolkit
+        id: install
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,6 +66,7 @@ jobs:
           RESOLVED_TAG="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"])' "${RELEASE_JSON}")"
           echo "Resolved sysml-toolkit release: ${RESOLVED_TAG}"
           echo "SYSML_TOOLKIT_VERSION=${RESOLVED_TAG}" >> "${GITHUB_ENV}"
+          echo "version=${RESOLVED_TAG}" >> "${GITHUB_OUTPUT}"
 
           # Select the Linux x86-64 binary/archive from the release assets.
           mapfile -t ASSET_INFO < <(
@@ -738,4 +740,26 @@ jobs:
           fi
 
           exit "${FAILED}"
+
+      # This artifact is data only: the privileged reporter verifies its
+      # originating run and PR independently before using it.
+      - name: Prepare PR comment data
+        if: always() && github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          TOOLKIT_VERSION: ${{ steps.install.outputs.version }}
+          VALIDATION_STATUS: ${{ steps.validation.outputs.status }}
+          EVALUATION_STATUS: ${{ steps.evaluation.outputs.status }}
+          EXPORT_STATUS: ${{ steps.export.outputs.status }}
+        shell: pwsh
+        run: ./.github/scripts/sysml-pr-report.ps1 -Mode Collect
+
+      - name: Upload PR comment data
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: sysml-pr-comment-data-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sysml-pr-comment.json
+          if-no-files-found: error
+          retention-days: 7
 
