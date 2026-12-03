@@ -30,4 +30,23 @@ On the first run the script downloads the latest Windows release of sysml-toolki
 
 If you change the standard library version, update it in both `validate.ps1` (`$SysmlReleaseVersion`) and the workflow (`SYSML_RELEASE_VERSION`).
 
+### Pull request reports
+
+PR validation updates a single bot comment with the toolkit version and either a success message or diagnostic details. Warnings are included even when the checks pass; full output is available in the validation run's artifacts. The same comment then reports OpenSysML: its version and either a success message or its validation findings, the values that did not evaluate and the requirement results. This also supports fork PRs, subject to the repository's workflow-approval settings.
+
+CI checks and evaluates the models; it does not export model JSON.
+
+Validation runs on pull requests, pushes to `main`, and manual dispatches. Feature-branch pushes do not trigger a second validation run.
+
+The read-only validation workflow uploads reporting data. A separate `workflow_run` workflow on the default branch verifies the PR and publishes the comment using `actions: read` and `pull-requests: write` permissions. The reporting workflow must already be on the default branch before GitHub will trigger it.
+
+To test before merging, open a PR in this repository and wait for its **SysML v2 Validation** run. Check its summary and its `sysml-pr-comment-data-<attempt>` and `opensysml-pr-comment-data-<attempt>` artifacts, then preview the proposed comment from the PR branch without posting:
+
+```powershell
+$env:GITHUB_REPOSITORY = 'danielsiegl/9crc-monty-sysmlv2-openmbee'
+$env:GH_TOKEN = gh auth token
+.\.github\scripts\sysml-pr-report.ps1 -Mode Preview -RunId <validation-run-id>
+```
+
+The token needs read access to the repository's Actions and pull requests. Run `pwsh -File .github\scripts\sysml-pr-report.Tests.ps1` for the local behavior tests. A full automatic comment test before merging requires a disposable repository with these workflows on its default branch and a PR against that branch; the preview alone does not test GitHub's `workflow_run` trigger or write permissions.
 

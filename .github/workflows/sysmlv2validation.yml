@@ -1,7 +1,7 @@
 # Apollo 11 SysML v2 validation workflow
 #
-# Validates, evaluates, and exports the complete model with the matching
-# SysML v2 standard library, then publishes reports and JSON as artifacts.
+# Validates and evaluates the complete model with the matching
+# SysML v2 standard library, then publishes reports as artifacts.
 # SysML v2 kernel: https://github.com/Open-MBEE/sysml-toolkit
 # Uses the latest release: https://github.com/Open-MBEE/sysml-toolkit/releases/latest
 #
@@ -12,6 +12,7 @@ name: SysML v2 Validation
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -20,7 +21,7 @@ permissions:
 
 jobs:
   validate:
-    name: Validate, evaluate, and export SysML model
+    name: Validate and evaluate SysML model
     runs-on: ubuntu-latest
 
     env:
@@ -40,6 +41,7 @@ jobs:
       # Install pre-built sysml-toolkit release binary
       # ------------------------------------------------------------
       - name: Install sysml-toolkit
+        id: install
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,6 +70,7 @@ jobs:
           RESOLVED_TAG="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"])' "${RELEASE_JSON}")"
           echo "Resolved sysml-toolkit release: ${RESOLVED_TAG}"
           echo "SYSML_TOOLKIT_VERSION=${RESOLVED_TAG}" >> "${GITHUB_ENV}"
+          echo "version=${RESOLVED_TAG}" >> "${GITHUB_OUTPUT}"
 
           # Select the Linux x86-64 binary/archive from the release assets.
           mapfile -t ASSET_INFO < <(
@@ -349,49 +352,6 @@ jobs:
           exit 0
 
       # ------------------------------------------------------------
-      # Export all files together as ONE JSON model
-      # ------------------------------------------------------------
-      - name: Export model
-        id: export
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mapfile -d '' -t FILES \
-            < "${RUNNER_TEMP}/sysml-files.bin"
-
-          mkdir -p model-export
-
-          set +e
-
-          sysmlv2 convert \
-            --to full-json \
-            --lib "${SYSML_LIB_DIR}" \
-            "${FILES[@]}" \
-            -o model-export/Apollo11Model.json \
-            > reports/export.txt \
-            2> reports/export.stderr
-
-          STATUS=$?
-
-          set -e
-
-          echo "Export exit code: ${STATUS}"
-          echo "status=${STATUS}" \
-            >> "${GITHUB_OUTPUT}"
-
-          exit 0
-
-      - name: Upload SysML model JSON
-        if: steps.export.outputs.status == '0'
-        uses: actions/upload-artifact@v6
-        with:
-          name: sysml-model-json
-          path: model-export/Apollo11Model.json
-          if-no-files-found: error
-          retention-days: 30
-
-      # ------------------------------------------------------------
       # Build GitHub Actions report
       # ------------------------------------------------------------
       - name: Generate report
@@ -400,7 +360,6 @@ jobs:
           FILE_COUNT: ${{ steps.files.outputs.count }}
           VALIDATION_STATUS: ${{ steps.validation.outputs.status }}
           EVALUATION_STATUS: ${{ steps.evaluation.outputs.status }}
-          EXPORT_STATUS: ${{ steps.export.outputs.status }}
         shell: bash
         run: |
           python3 <<'PY'
@@ -545,14 +504,8 @@ jobs:
               "unknown",
           )
 
-          export_status = os.environ.get(
-              "EXPORT_STATUS",
-              "unknown",
-          )
-
           validation_ok = validation_status == "0"
           evaluation_ok = evaluation_status == "0"
-          export_ok = export_status == "0"
 
           validation_label = (
               "✅ Passed"
@@ -566,15 +519,9 @@ jobs:
               else "❌ Failed"
           )
 
-          export_label = (
-              "✅ Passed"
-              if export_ok
-              else "❌ Failed"
-          )
-
           overall = (
               "✅ Passed"
-              if validation_ok and evaluation_ok and export_ok
+              if validation_ok and evaluation_ok
               else "❌ Failed"
           )
 
@@ -587,8 +534,6 @@ jobs:
           evaluation_stderr = read(
               "evaluation.stderr"
           )
-          export_output = read("export.txt")
-          export_stderr = read("export.stderr")
 
           report = f"""# SysML v2 Model Validation Report
 
@@ -601,7 +546,6 @@ jobs:
           | SysML standard library | {os.environ.get("SYSML_RELEASE_VERSION", "")} |
           | Validation | {validation_label} |
           | Evaluation | {evaluation_label} |
-          | Export | {export_label} |
           | Overall | **{overall}** |
 
           **Commit:** `{os.environ.get("GITHUB_SHA", "")}`
@@ -642,25 +586,6 @@ jobs:
           ```
           """
 
-          report += f"""
-          ## Export
-
-          Exit code: `{export_status}`
-
-          ```text
-          {preview(export_output)}
-          ```
-          """
-
-          if export_stderr.strip():
-              report += f"""
-          ### Export diagnostics
-
-          ```text
-          {preview(export_stderr)}
-          ```
-          """
-
           report += """
           ## Files
 
@@ -671,12 +596,7 @@ jobs:
           - `validation.stderr`
           - `evaluation.txt`
           - `evaluation.stderr`
-          - `export.txt`
-          - `export.stderr`
           - `model-files.txt`
-
-          Successful exports are available as `Apollo11Model.json`
-          in the `sysml-model-json` workflow artifact.
           """
 
           # Remove indentation introduced by the Python source.
@@ -721,7 +641,6 @@ jobs:
         run: |
           VALIDATION="${{ steps.validation.outputs.status }}"
           EVALUATION="${{ steps.evaluation.outputs.status }}"
-          EXPORT="${{ steps.export.outputs.status }}"
 
           FAILED=0
 
@@ -735,12 +654,28 @@ jobs:
             FAILED=1
           fi
 
-          if [[ "${EXPORT}" != "0" ]]; then
-            echo "::error::SysML model export failed."
-            FAILED=1
-          fi
-
           exit "${FAILED}"
+
+      # This artifact is data only: the privileged reporter verifies its
+      # originating run and PR independently before using it.
+      - name: Prepare PR comment data
+        if: always() && github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          TOOLKIT_VERSION: ${{ steps.install.outputs.version }}
+          VALIDATION_STATUS: ${{ steps.validation.outputs.status }}
+          EVALUATION_STATUS: ${{ steps.evaluation.outputs.status }}
+        shell: pwsh
+        run: ./.github/scripts/sysml-pr-report.ps1 -Mode Collect
+
+      - name: Upload PR comment data
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: sysml-pr-comment-data-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sysml-pr-comment.json
+          if-no-files-found: error
+          retention-days: 7
 
   opensysml:
     name: Validate and evaluate SysML model with OpenSysML
@@ -836,6 +771,7 @@ jobs:
           set -uo pipefail
 
           FAILED=0
+          INDEX=0
           : > reports/opensysml-requirements.txt
 
           while IFS= read -r REQUIREMENT; do
@@ -848,6 +784,12 @@ jobs:
               >> reports/opensysml-requirements.txt 2>&1; then
               FAILED=$((FAILED + 1))
             fi
+
+            # The same verdict as JSON, for the PR comment.
+            INDEX=$((INDEX + 1))
+            sysml -requirement "${REQUIREMENT}" -json . \
+              > "reports/opensysml-requirement-${INDEX}.json" \
+              2> /dev/null || true
           done <<< "${OPENSYSML_REQUIREMENTS}"
 
           cat reports/opensysml-requirements.txt
@@ -966,6 +908,27 @@ jobs:
           retention-days: 30
 
       # The validation step already fails the job on a validation error.
+      # This artifact is data only: the privileged reporter verifies its
+      # originating run and PR independently before using it.
+      - name: Prepare PR comment data
+        if: always() && github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          VALIDATION_STATUS: ${{ steps.validation.outputs.exit-code }}
+          EVALUATION_STATUS: ${{ steps.evaluation.outputs.failed }}
+          REQUIREMENTS_STATUS: ${{ steps.requirements.outputs.failed }}
+        shell: pwsh
+        run: ./.github/scripts/sysml-pr-report.ps1 -Mode Collect -Tool OpenSysML
+
+      - name: Upload PR comment data
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: opensysml-pr-comment-data-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/opensysml-pr-comment.json
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Enforce validation and requirements
         if: always()
         shell: bash
