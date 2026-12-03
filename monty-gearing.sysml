@@ -15,7 +15,7 @@ package rock{
     attribute :>> toothCount
    }
    part outputGear : Gear{
-    attribute :>> toothCount;
+    attribute :>> toothCount
    }
    attribute gearRatio : Real = outputGear.toothCount/inputGear.toothCount;
  }
