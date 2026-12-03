@@ -5,6 +5,7 @@ package rock{
  private import USCustomaryUnits::inch;
  private import TrigFunctions::pi;
  private import SI::second;
+ private import SI::minute;
 
  part def TransmissionStage{
     
