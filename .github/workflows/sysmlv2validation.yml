@@ -4,6 +4,9 @@
 # SysML v2 standard library, then publishes reports and JSON as artifacts.
 # SysML v2 kernel: https://github.com/Open-MBEE/sysml-toolkit
 # Uses the latest release: https://github.com/Open-MBEE/sysml-toolkit/releases/latest
+#
+# A second job validates the same model with OpenSysML:
+# https://github.com/Open-MBEE/OpenSysML
 
 name: SysML v2 Validation
 
@@ -739,3 +742,215 @@ jobs:
 
           exit "${FAILED}"
 
+  opensysml:
+    name: Validate and evaluate SysML model with OpenSysML
+    runs-on: ubuntu-latest
+
+    env:
+      # Computed values to evaluate, one expression per line.
+      OPENSYSML_EXPRESSIONS: |
+        rock::AxleAssembly::transmission.transmissionRatio
+        rock::AxleAssembly::overallRatio
+        rock::Crawler::frontAxel.overallRatio
+        rock::Crawler::axleSpeed
+      # Requirements to evaluate, one per line.
+      OPENSYSML_REQUIREMENTS: |
+        requirements::speedLimits
+        requirements::gearRatioLimit
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Create report directory
+        run: mkdir -p reports
+
+      # The release tag is the OpenSysML version installed; it validates
+      # against the standard library bundled with that release.
+      - name: Validate model
+        id: validation
+        uses: Open-MBEE/OpenSysML@v0.13.0
+        with:
+          path: .
+          format: sarif
+          sarif-file: reports/opensysml.sarif
+          upload-sarif: "false"
+
+      # ------------------------------------------------------------
+      # Evaluate the model's computed values (reported, not enforced)
+      # ------------------------------------------------------------
+      - name: Evaluate model
+        id: evaluation
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          FAILED=0
+          : > reports/opensysml-evaluation.txt
+
+          while IFS= read -r EXPRESSION; do
+            [[ -z "${EXPRESSION}" ]] && continue
+
+            echo "\$ sysml -e \"${EXPRESSION}\" ." \
+              >> reports/opensysml-evaluation.txt
+
+            if ! sysml -e "${EXPRESSION}" . \
+              >> reports/opensysml-evaluation.txt 2>&1; then
+              echo "::warning::OpenSysML could not evaluate ${EXPRESSION}."
+              FAILED=$((FAILED + 1))
+            fi
+          done <<< "${OPENSYSML_EXPRESSIONS}"
+
+          cat reports/opensysml-evaluation.txt
+          echo "failed=${FAILED}" >> "${GITHUB_OUTPUT}"
+
+      # ------------------------------------------------------------
+      # Evaluate the requirements
+      # ------------------------------------------------------------
+      - name: Evaluate requirements
+        id: requirements
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          FAILED=0
+          : > reports/opensysml-requirements.txt
+
+          while IFS= read -r REQUIREMENT; do
+            [[ -z "${REQUIREMENT}" ]] && continue
+
+            echo "\$ sysml -requirement \"${REQUIREMENT}\" ." \
+              >> reports/opensysml-requirements.txt
+
+            if ! sysml -requirement "${REQUIREMENT}" . \
+              >> reports/opensysml-requirements.txt 2>&1; then
+              FAILED=$((FAILED + 1))
+            fi
+          done <<< "${OPENSYSML_REQUIREMENTS}"
+
+          cat reports/opensysml-requirements.txt
+          echo "failed=${FAILED}" >> "${GITHUB_OUTPUT}"
+
+      - name: Generate report
+        if: always()
+        env:
+          VALIDATION_STATUS: ${{ steps.validation.outputs.exit-code }}
+          EVALUATION_FAILED: ${{ steps.evaluation.outputs.failed }}
+          REQUIREMENTS_FAILED: ${{ steps.requirements.outputs.failed }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          reports = Path("reports")
+
+          def read(name):
+              path = reports / name
+              if not path.is_file():
+                  return "(no output)"
+              return path.read_text(encoding="utf-8", errors="replace").strip() or "(no output)"
+
+          def label(value, failed="❌ Failed"):
+              if value == "0":
+                  return "✅ Passed"
+              if not value:
+                  return "❔ Not run"
+              return failed
+
+          status = os.environ.get("VALIDATION_STATUS", "")
+          evaluation = os.environ.get("EVALUATION_FAILED", "")
+          requirements = os.environ.get("REQUIREMENTS_FAILED", "")
+
+          version = "unknown"
+          rows = []
+          sarif = reports / "opensysml.sarif"
+
+          if sarif.is_file():
+              try:
+                  runs = json.loads(sarif.read_text(encoding="utf-8")).get("runs", [])
+              except json.JSONDecodeError:
+                  runs = []
+
+              for run in runs:
+                  version = run.get("tool", {}).get("driver", {}).get("version") or version
+
+                  for result in run.get("results", []):
+                      location = (result.get("locations") or [{}])[0].get("physicalLocation", {})
+                      region = location.get("region", {})
+                      message = result.get("message", {}).get("text", "-")
+                      message = " ".join(message.split()).replace("|", "\\|")
+                      rows.append(
+                          f"| {result.get('level', 'warning').upper()} "
+                          f"| `{location.get('artifactLocation', {}).get('uri', '-')}` "
+                          f"| {region.get('startLine', '-')}:{region.get('startColumn', '-')} "
+                          f"| {result.get('ruleId', '-')} "
+                          f"| {message} |"
+                      )
+
+          if not rows:
+              rows.append("| - | - | - | - | No validation findings. |")
+
+          report = "\n".join(
+              [
+                  "# OpenSysML Model Report",
+                  "",
+                  "| Check | Result |",
+                  "|---|---|",
+                  f"| OpenSysML | {version} |",
+                  f"| Validation | {label(status)} |",
+                  f"| Evaluation | {label(evaluation, f'⚠️ {evaluation} expression(s) not evaluated')} |",
+                  f"| Requirements | {label(requirements, f'❌ {requirements} requirement(s) failed')} |",
+                  "",
+                  f"**Commit:** `{os.environ.get('GITHUB_SHA', '')}`",
+                  "",
+                  "## Validation",
+                  "",
+                  f"Exit code: `{status or 'unknown'}`",
+                  "",
+                  "| Severity | File | Location | Rule | Message |",
+                  "|---|---|---:|---|---|",
+                  *rows,
+                  "",
+                  "## Evaluation",
+                  "",
+                  "```text",
+                  read("opensysml-evaluation.txt"),
+                  "```",
+                  "",
+                  "## Requirements",
+                  "",
+                  "```text",
+                  read("opensysml-requirements.txt"),
+                  "```",
+                  "",
+              ]
+          )
+
+          (reports / "opensysml-report.md").write_text(report, encoding="utf-8")
+
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as f:
+                  f.write(report)
+          PY
+
+      - name: Upload OpenSysML report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: opensysml-validation-report
+          path: reports/
+          retention-days: 30
+
+      # The validation step already fails the job on a validation error.
+      - name: Enforce requirements
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${{ steps.requirements.outputs.failed }}" != "0" ]]; then
+            echo "::error::OpenSysML requirement evaluation failed."
+            exit 1
+          fi

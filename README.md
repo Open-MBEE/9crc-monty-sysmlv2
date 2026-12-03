@@ -15,6 +15,8 @@ https://9crc.com/
 
 The models are checked with [sysml-toolkit](https://github.com/Open-MBEE/sysml-toolkit) (`sysmlv2`) against the [SysML v2 standard library](https://github.com/Systems-Modeling/SysML-v2-Release) (release `2026-08`).
 
+The CI workflow also checks them with [OpenSysML](https://github.com/Open-MBEE/OpenSysML), using the standard library bundled with the pinned OpenSysML release: it validates the model (`sysml -validate`), evaluates the computed values listed in `OPENSYSML_EXPRESSIONS` (`sysml -e`) and evaluates the requirements listed in `OPENSYSML_REQUIREMENTS` (`sysml -requirement`).
+
 
 ### Locally (Windows / PowerShell)
 
