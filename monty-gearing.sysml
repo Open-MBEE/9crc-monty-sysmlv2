@@ -12,7 +12,7 @@ package rock{
  part def TransmissionStage{
     
    part inputGear : Gear{
-    attribute :>> toothCount;
+    attribute :>> toothCount
    }
    part outputGear : Gear{
     attribute :>> toothCount;
