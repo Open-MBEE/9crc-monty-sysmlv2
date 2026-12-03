@@ -238,7 +238,16 @@ function New-Comment($Run, $Data, [string] $ArtifactError, $Jobs) {
         }
     }
     if ($findings) {
-        Add-Detail $lines 'Validation summary and findings' (ConvertTo-Json -InputObject $findings -Depth 30)
+        $summary = $findings.summary
+        $text = "Errors: $($summary.errors), warnings: $($summary.warnings), infos: $($summary.infos), hints: $($summary.hints)`n"
+        foreach ($finding in $findings.findings) {
+            $file = [string]$finding.unitName
+            if ($env:GITHUB_WORKSPACE -and $file.StartsWith("$env:GITHUB_WORKSPACE/")) {
+                $file = $file.Substring($env:GITHUB_WORKSPACE.Length + 1)
+            }
+            $text += "`n$($finding.severity): ${file}:$($finding.line):$($finding.col) - $($finding.message)"
+        }
+        Add-Detail $lines 'Validation summary and findings' $text
     }
     if ($Data) {
         foreach ($check in $Checks) {
