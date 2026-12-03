@@ -4,9 +4,7 @@ package rock{
  private import ScalarValues::Real;
  private import USCustomaryUnits::inch;
  private import TrigFunctions::pi;
- private import SI::S;
- private import SI::'second to the power minus 1';
- private import SI::minute;
+ private import DeliberatelyMissingPackage::Missing;
  private import SI::second;
 
  part def TransmissionStage{
