@@ -4,7 +4,6 @@ package rock{
  private import ScalarValues::Real;
  private import USCustomaryUnits::inch;
  private import TrigFunctions::pi;
- private import ScalarValues::;
  private import SI::second;
 
  part def TransmissionStage{

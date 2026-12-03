@@ -7,7 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Marker = '<!-- sysml-v2-validation-summary -->'
-$Checks = @('validation', 'evaluation', 'export')
+$Checks = @('validation', 'evaluation')
 $MaxArtifactBytes = 2000000
 
 function Get-ReportFile([string] $Name) {
@@ -26,7 +26,7 @@ function Get-ReportFile([string] $Name) {
 
 function Save-ReportData {
     $outputs = @{}
-    foreach ($name in @('validation.json', 'validation.stderr', 'evaluation.txt', 'evaluation.stderr', 'export.txt', 'export.stderr')) {
+    foreach ($name in @('validation.json', 'validation.stderr', 'evaluation.txt', 'evaluation.stderr')) {
         $outputs[$name] = Get-ReportFile $name
     }
     $statuses = @{}
@@ -149,7 +149,7 @@ function Read-ReportData($Run, [long] $PrNumber) {
         foreach ($value in $data.outputs.Values) {
             if ($value -isnot [string]) { throw 'Invalid report output.' }
         }
-        foreach ($name in @('validation.json', 'validation.stderr', 'evaluation.txt', 'evaluation.stderr', 'export.txt', 'export.stderr')) {
+        foreach ($name in @('validation.json', 'validation.stderr', 'evaluation.txt', 'evaluation.stderr')) {
             if ($data.outputs[$name] -isnot [string]) { throw 'Missing report output.' }
         }
         return @{ Data = $data }
@@ -221,8 +221,19 @@ function New-Comment($Run, $Data, [string] $ArtifactError, $Jobs) {
         }
     }
     if ($clean) {
-        $lines.Add("`n**All checks passed.**")
+        $lines.Add("`n**$([char]0x2705) All checks passed.**")
         return $lines -join "`n"
+    }
+    $failed = $Run.conclusion -ne 'success' -or -not $Data -or $parseError -or $ArtifactError
+    foreach ($check in $Checks) {
+        if (-not $Data -or $Data.statuses[$check] -cne '0') { $failed = $true }
+    }
+    if ($findings -and $findings.summary.errors -gt 0) { $failed = $true }
+    if ($failed) {
+        $lines.Add("`n**$([char]0x274c) Checks failed.**")
+    }
+    else {
+        $lines.Add("`n**$([char]::ConvertFromUtf32(0x1f7e0)) Checks passed with findings or warnings.**")
     }
     $lines.Add("`nRun result: **$(ConvertTo-SafeText $Run.conclusion)**")
     if ($ArtifactError) { $lines.Add("`n$(ConvertTo-SafeText $ArtifactError)") }
@@ -254,16 +265,7 @@ function New-Comment($Run, $Data, [string] $ArtifactError, $Jobs) {
         }
         Add-Detail $lines 'Validation summary and findings' $text
     }
-    if ($Data) {
-        foreach ($check in $Checks) {
-            $output = if ($check -eq 'validation') { 'validation.json' } else { "$check.txt" }
-            if ($Data.statuses[$check] -cne '0' -or ($check -eq 'validation' -and $parseError)) {
-                Add-Detail $lines "$check output" $Data.outputs[$output]
-            }
-            Add-Detail $lines "$check diagnostics" $Data.outputs["$check.stderr"]
-        }
-    }
-    $lines.Add("`n[View workflow run and full report]($($Run.html_url))")
+    $lines.Add("`n[View action summary and full report]($($Run.html_url)#summary)")
     return $lines -join "`n"
 }
 

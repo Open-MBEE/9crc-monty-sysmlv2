@@ -17,26 +17,35 @@ $script:pr = @{
 }
 $script:data = @{
     pr_number = 12; version = 'v1.2.3'
-    statuses = @{ validation = '0'; evaluation = '0'; export = '0' }
+    statuses = @{ validation = '0'; evaluation = '0' }
     outputs = @{
         'validation.json' = '{"summary":{"errors":0,"warnings":0,"infos":0,"hints":0},"findings":[]}'
         'validation.stderr' = ''; 'evaluation.txt' = ''; 'evaluation.stderr' = ''
-        'export.txt' = ''; 'export.stderr' = ''
     }
 }
 
 $body = New-Comment $run $data '' @()
 Assert ($body.Contains('v1.2.3') -and $body.Contains('All checks passed.') -and -not $body.Contains('Findings')) 'clean success'
+Assert ($body.Contains([string][char]0x2705)) 'green success check mark'
 Assert ($body.Contains('[**v1.2.3**](https://github.com/Open-MBEE/sysml-toolkit/releases/tag/v1.2.3)')) 'link resolved toolkit release'
 $data.outputs['validation.json'] = '{"summary":{"errors":0,"warnings":1,"infos":0,"hints":0},"findings":[{"message":"warning @someone <script>"}]}'
 $body = New-Comment $run $data '' @()
 Assert (-not $body.Contains('All checks passed.') -and $body.Contains('warning') -and
     -not $body.Contains('@someone') -and -not $body.Contains('<script>')) 'warning and untrusted text'
+Assert ($body.Contains([char]::ConvertFromUtf32(0x1f7e0))) 'orange warning indicator'
 $data.outputs['validation.json'] = 'not json'
+$data.outputs['validation.stderr'] = 'raw validation diagnostics'
+$data.outputs['evaluation.txt'] = 'raw evaluation output'
+$data.outputs['evaluation.stderr'] = 'raw evaluation diagnostics'
 $data.statuses.validation = '1'
 $run.conclusion = 'failure'
 $body = New-Comment $run $data '' @(@{ name = 'Validate'; steps = @(@{ name = 'Setup'; conclusion = 'failure' }) })
-Assert ($body.Contains('invalid') -and $body.Contains('not json') -and $body.Contains('exit 1') -and $body.Contains('Setup')) 'failure details'
+Assert ($body.Contains([string][char]0x274c)) 'red failure cross'
+Assert ($body.Contains('invalid') -and -not $body.Contains('not json') -and
+    -not $body.Contains('<summary>validation output</summary>') -and $body.Contains('exit 1') -and
+    $body.Contains('Setup') -and $body.Contains('/actions/runs/100#summary') -and
+    -not $body.Contains('raw validation diagnostics') -and -not $body.Contains('raw evaluation output') -and
+    -not $body.Contains('raw evaluation diagnostics')) 'concise failure details with action summary link'
 $body = New-Comment $run $null 'artifact missing' @()
 Assert ($body.Contains('artifact missing') -and $body.Contains('not completed') -and -not $body.Contains('All checks passed')) 'missing artifact'
 
@@ -54,7 +63,6 @@ $env:PR_NUMBER = '12'
 $env:TOOLKIT_VERSION = 'v1.2.3'
 $env:VALIDATION_STATUS = '0'
 $env:EVALUATION_STATUS = '1'
-$env:EXPORT_STATUS = ''
 Save-ReportData
 $collected = Get-Content -Raw (Join-Path $fixtureDir 'sysml-pr-comment.json') | ConvertFrom-Json -AsHashtable
 Assert ($collected.pr_number -eq 12 -and $collected.statuses.evaluation -eq '1' -and
