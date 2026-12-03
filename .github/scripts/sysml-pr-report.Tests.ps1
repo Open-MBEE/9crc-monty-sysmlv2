@@ -27,6 +27,7 @@ $script:data = @{
 
 $body = New-Comment $run $data '' @()
 Assert ($body.Contains('v1.2.3') -and $body.Contains('All checks passed.') -and -not $body.Contains('Findings')) 'clean success'
+Assert ($body.Contains('[**v1.2.3**](https://github.com/Open-MBEE/sysml-toolkit/releases/tag/v1.2.3)')) 'link resolved toolkit release'
 $data.outputs['validation.json'] = '{"summary":{"errors":0,"warnings":1,"infos":0,"hints":0},"findings":[{"message":"warning @someone <script>"}]}'
 $body = New-Comment $run $data '' @()
 Assert (-not $body.Contains('All checks passed.') -and $body.Contains('warning') -and

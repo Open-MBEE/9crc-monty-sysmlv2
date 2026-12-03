@@ -191,7 +191,12 @@ function New-Comment($Run, $Data, [string] $ArtifactError, $Jobs) {
     $version = if ($Data -and $Data.version) { $Data.version } else { 'unknown' }
     $lines = [System.Collections.Generic.List[string]]::new()
     $lines.Add($Marker)
-    $lines.Add("## SysML v2 validation`n`nsysml-toolkit: **$(ConvertTo-SafeText $version)**")
+    $versionLabel = "**$(ConvertTo-SafeText $version)**"
+    if ($version -ne 'unknown') {
+        $releaseUrl = 'https://github.com/Open-MBEE/sysml-toolkit/releases/tag/' + [Uri]::EscapeDataString($version)
+        $versionLabel = "[$versionLabel]($releaseUrl)"
+    }
+    $lines.Add("## SysML v2 validation`n`nsysml-toolkit: $versionLabel")
     $findings = $null
     $parseError = $null
     if ($Data) {

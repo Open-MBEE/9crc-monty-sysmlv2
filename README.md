@@ -32,6 +32,8 @@ If you change the standard library version, update it in both `validate.ps1` (`$
 
 PR validation updates a single bot comment with the toolkit version and either a success message or diagnostic details. Warnings are included even when the checks pass; full output is available in the validation run's artifacts. This also supports fork PRs, subject to the repository's workflow-approval settings.
 
+Validation runs on pull requests, pushes to `main`, and manual dispatches. Feature-branch pushes do not trigger a second validation run.
+
 The read-only validation workflow uploads reporting data. A separate `workflow_run` workflow on the default branch verifies the PR and publishes the comment using `actions: read` and `pull-requests: write` permissions. The reporting workflow must already be on the default branch before GitHub will trigger it.
 
 To test before merging, open a PR in this repository and wait for its **SysML v2 Validation** run. Check its summary and `sysml-pr-comment-data-<attempt>` artifact, then preview the proposed comment from the PR branch without posting:
