@@ -94,14 +94,18 @@ package requirements {
     private import ScalarValues::Real;
     private import rock::Crawler;
     requirement <'REQ-SPD-001'> speedLimits {
-        doc /*The vehicle shall be between 10 mph and 20 mph "*/
-        subject crawlerSubject : Crawler;
+        doc /*The vehicle shall be able to achieve a maximum speed between [minimalAchiveableTopSpeed] and [maximalPermittedTopSpeed]"*/
+        subject vehicle : Crawler;
 
-        attribute minSpeed : ISQ::SpeedValue = 10 [mph];
-        attribute maxSpeed : ISQ::SpeedValue = 20 [mph];
+        attribute minimalAchiveableTopSpeed : ISQ::SpeedValue = 10 [mph];
+        attribute maximalPermittedTopSpeed : ISQ::SpeedValue = 20 [mph];
 
-        assert constraint vehicleSpeed {
-            crawlerSubject.axleSpeed > minSpeed and crawlerSubject.axleSpeed < maxSpeed
+        assert constraint {
+            minimalAchiveableTopSpeed <= maximalPermittedTopSpeed
+        }
+
+        require constraint vehicleTopSpeed {
+            vehicle.axleSpeed > minimalAchiveableTopSpeed and vehicle.axleSpeed < maximalPermittedTopSpeed
         }
     }
     requirement <'REQ-SPD-002'> gearRatioLimit {
