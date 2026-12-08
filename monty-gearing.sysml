@@ -112,7 +112,9 @@ package requirements {
 
         attribute minGearRatio : Real = 60;
         attribute maxGearRatio : Real = 100;
-
+        assert constraint {
+          minGearRatio <= maxGearRatio
+        }
         require constraint {
             axleAssemblySubject.overallRatio > minGearRatio and axleAssemblySubject.overallRatio < maxGearRatio
         }
