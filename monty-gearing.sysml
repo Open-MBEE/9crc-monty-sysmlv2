@@ -105,13 +105,15 @@ package requirements {
         }
     }
     requirement <'REQ-SPD-002'> gearRatioLimit {
-        doc /*The vehicle shall have a gear ratio between 60 and 100"*/
+        doc /*The axle assembly shall have a gear ratio between [minGearRatio] and [maxGearRatio] */
+        comment clarify /* Why this requirement? Could it be the actual
+          requirement is to enable a certain max torque at the wheels? */
         subject axleAssemblySubject : AxleAssembly;
 
-        attribute minGearRatio : Real = 20;
+        attribute minGearRatio : Real = 60;
         attribute maxGearRatio : Real = 100;
 
-        assert constraint vehicleSpeed {
+        require constraint {
             axleAssemblySubject.overallRatio > minGearRatio and axleAssemblySubject.overallRatio < maxGearRatio
         }
     }
