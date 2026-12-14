@@ -1,7 +1,6 @@
 package rock {
     private import ScalarValues::Real;
     private import SI::second;
-    private import SI::minute;
 
     // TrigFunctions::pi has no value in the standard library, so the evaluator cannot use it
     attribute pi : Real = 3.14159;
