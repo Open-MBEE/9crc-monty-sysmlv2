@@ -1,9 +1,10 @@
 package rock {
     private import ScalarValues::Real;
-    private import USCustomaryUnits::inch;
-    private import TrigFunctions::pi;
     private import SI::second;
     private import SI::minute;
+
+    // TrigFunctions::pi has no value in the standard library, so the evaluator cannot use it
+    attribute pi : Real = 3.14159;
 
     part def TransmissionStage {
         part inputGear : Gear {
@@ -51,8 +52,12 @@ package rock {
         part portaKnuckle {
             attribute side;
             part transmissionStage : TransmissionStage {
-                attribute :>> inputGear.toothCount = 15;
-                attribute :>> outputGear.toothCount = 37;
+                part :>> inputGear {
+                    attribute :>> toothCount = 15;
+                }
+                part :>> outputGear {
+                    attribute :>> toothCount = 37;
+                }
             }
         }
         part leftportaKnuckle :> portaKnuckle {
@@ -70,8 +75,7 @@ package rock {
 
     part def Wheel {
         attribute diameter : ISQ::LengthValue;
-        attribute pi : Real = 3.14159;
-        attribute circumference : Real = diameter * pi;
+        attribute circumference : ISQ::LengthValue = diameter * pi;
     }
 
     part def Crawler {
@@ -81,10 +85,13 @@ package rock {
         part rearAxel : AxleAssembly {
             part :>> wheels :> Crawler::wheels;
         }
+        // single-valued wheel size: a chain through wheels[4] / frontAxel.wheels[2]
+        // is a collection and evaluates to <indeterminate>, so bind every wheel to this
+        attribute wheelDiameter : ISQ::LengthValue = 4.75 [USCustomaryUnits::inch];
         part wheels : Wheel[4] {
-            attribute :>> diameter : ISQ::LengthValue = 4.75 [inch];
+            attribute :>> diameter = wheelDiameter;
         }
-        attribute axleSpeed : Real = frontAxel.motor.maxRPM / frontAxel.overallRatio * wheels.circumference;
+        attribute axleSpeed : ISQ::SpeedValue = frontAxel.motor.maxRPM / frontAxel.overallRatio * wheelDiameter * rock::pi;
     }
 }
 
