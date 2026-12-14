@@ -101,7 +101,7 @@ package requirements {
     private import rock::Crawler;
     requirement <'REQ-SPD-001'> speedLimits {
         doc /*The vehicle shall be able to achieve a maximum speed between [minimalAchiveableTopSpeed] and [maximalPermittedTopSpeed]"*/
-        subject vehicle : Crawler;
+        subject vehicle : Crawler = crawler;
 
         attribute minimalAchiveableTopSpeed : ISQ::SpeedValue = 10 [mph];
         attribute maximalPermittedTopSpeed : ISQ::SpeedValue = 20 [mph];
@@ -118,7 +118,7 @@ package requirements {
         doc /*The axle assembly shall have a gear ratio between [minGearRatio] and [maxGearRatio] */
         comment clarify /* Why this requirement? Could it be the actual
           requirement is to enable a certain max torque at the wheels? */
-        subject axleAssemblySubject : AxleAssembly;
+        subject axleAssemblySubject : AxleAssembly = crawler.frontAxel;
 
         attribute minGearRatio : Real = 60;
         attribute maxGearRatio : Real = 100;
@@ -129,4 +129,11 @@ package requirements {
             axleAssemblySubject.overallRatio > minGearRatio and axleAssemblySubject.overallRatio < maxGearRatio
         }
     }
+
+    // Concrete context binding the requirement subjects so the
+    // requirements can actually be evaluated.
+    part crawler : Crawler;
+
+    assert satisfy speedLimits by crawler;
+    assert satisfy gearRatioLimit by crawler.frontAxel;
 }
