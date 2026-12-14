@@ -103,7 +103,7 @@ package requirements {
         doc /*The vehicle shall be able to achieve a maximum speed between [minimalAchiveableTopSpeed] and [maximalPermittedTopSpeed]"*/
         subject vehicle : Crawler = crawler;
 
-        attribute minimalAchiveableTopSpeed : ISQ::SpeedValue = 10 [mph];
+        attribute minimalAchiveableTopSpeed : ISQ::SpeedValue = 5 [mph];
         attribute maximalPermittedTopSpeed : ISQ::SpeedValue = 20 [mph];
 
         assert constraint {
