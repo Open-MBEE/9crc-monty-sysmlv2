@@ -12,6 +12,10 @@ $Marker = '<!-- sysml-v2-validation-summary -->'
 $Checks = @('validation', 'evaluation', 'requirements')
 $OpenSysMLChecks = @('validation', 'evaluation', 'requirements')
 $OpenSysMLFiles = @('opensysml.sarif', 'opensysml-evaluation.txt')
+$ToolkitJobNames = @(
+    'Validate and evaluate SysML model',
+    'Validate, evaluate, and verify SysML model'
+)
 $MaxArtifactBytes = 2000000
 
 function Get-ReportFile([string] $Name) {
@@ -226,7 +230,7 @@ function Add-Detail([System.Collections.Generic.List[string]] $Lines, [string] $
 
 function New-Comment($Run, $Data, [string] $ArtifactError, $Jobs) {
     $version = if ($Data -and $Data.version) { $Data.version } else { 'unknown' }
-    $toolkitJobs = @($Jobs | Where-Object { $_.name -ceq 'Validate and evaluate SysML model' })
+    $toolkitJobs = @($Jobs | Where-Object { $_.name -in $ToolkitJobNames })
     $jobConclusion = if ($toolkitJobs.Count -eq 1 -and $toolkitJobs[0].conclusion) {
         $toolkitJobs[0].conclusion
     } else { 'unknown' }
