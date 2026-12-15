@@ -12,6 +12,10 @@ $Marker = '<!-- sysml-v2-validation-summary -->'
 $Checks = @('validation', 'evaluation', 'requirements')
 $OpenSysMLChecks = @('validation', 'evaluation', 'requirements')
 $OpenSysMLFiles = @('opensysml.sarif', 'opensysml-evaluation.txt')
+$ToolkitJobNames = @(
+    'Validate and evaluate SysML model',
+    'Validate, evaluate, and verify SysML model'
+)
 $MaxArtifactBytes = 2000000
 
 function Get-ReportFile([string] $Name) {
@@ -226,6 +230,10 @@ function Add-Detail([System.Collections.Generic.List[string]] $Lines, [string] $
 
 function New-Comment($Run, $Data, [string] $ArtifactError, $Jobs) {
     $version = if ($Data -and $Data.version) { $Data.version } else { 'unknown' }
+    $toolkitJobs = @($Jobs | Where-Object { $_.name -in $ToolkitJobNames })
+    $jobConclusion = if ($toolkitJobs.Count -eq 1 -and $toolkitJobs[0].conclusion) {
+        $toolkitJobs[0].conclusion
+    } else { 'unknown' }
     $lines = [System.Collections.Generic.List[string]]::new()
     $lines.Add($Marker)
     $versionLabel = "**$(ConvertTo-SafeText $version)**"
@@ -244,7 +252,7 @@ function New-Comment($Run, $Data, [string] $ArtifactError, $Jobs) {
         }
         catch { $findings = $null; $parseError = 'Validation results are missing or invalid.' }
     }
-    $clean = $Run.conclusion -eq 'success' -and $Data -and $version -ne 'unknown' -and $null -ne $findings
+    $clean = $jobConclusion -eq 'success' -and $Data -and -not $ArtifactError -and $version -ne 'unknown' -and $null -ne $findings
     if ($clean) {
         foreach ($check in $Checks) { if ($Data.statuses[$check] -cne '0') { $clean = $false } }
         if ($findings.findings.Count -ne 0) { $clean = $false }
@@ -261,7 +269,7 @@ function New-Comment($Run, $Data, [string] $ArtifactError, $Jobs) {
         $lines.Add("`n**$([char]0x2705) All checks passed.**")
         return $lines -join "`n"
     }
-    $failed = $Run.conclusion -ne 'success' -or -not $Data -or $parseError -or $ArtifactError
+    $failed = $jobConclusion -ne 'success' -or -not $Data -or $parseError -or $ArtifactError
     foreach ($check in $Checks) {
         if (-not $Data -or $Data.statuses[$check] -cne '0') { $failed = $true }
     }
@@ -272,7 +280,7 @@ function New-Comment($Run, $Data, [string] $ArtifactError, $Jobs) {
     else {
         $lines.Add("`n**$([char]::ConvertFromUtf32(0x1f7e0)) Checks passed with findings or warnings.**")
     }
-    $lines.Add("`nRun result: **$(ConvertTo-SafeText $Run.conclusion)**")
+    $lines.Add("`nToolkit job result: **$(ConvertTo-SafeText $jobConclusion)**")
     if ($ArtifactError) { $lines.Add("`n$(ConvertTo-SafeText $ArtifactError)") }
     if ($parseError) { $lines.Add("`n$parseError") }
     $lines.Add("`n| Check | Result |`n| --- | --- |")
@@ -282,7 +290,7 @@ function New-Comment($Run, $Data, [string] $ArtifactError, $Jobs) {
         $lines.Add("| $check | $(ConvertTo-SafeText $label) |")
     }
     $reportedSteps = 0
-    foreach ($job in $Jobs) {
+    foreach ($job in $toolkitJobs) {
         foreach ($step in $job.steps) {
             if ($reportedSteps -lt 5 -and $step.conclusion -in @('failure', 'cancelled', 'timed_out', 'action_required')) {
                 $lines.Add("- $(ConvertTo-SafeText $job.name): $(ConvertTo-SafeText $step.name) ($(ConvertTo-SafeText $step.conclusion))")

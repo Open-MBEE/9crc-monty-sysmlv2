@@ -24,13 +24,34 @@ $script:data = @{
         'requirements.txt' = ''; 'requirements.stderr' = ''
     }
 }
+$script:toolkitJob = @{ name = 'Validate, evaluate, and verify SysML model'; conclusion = 'success'; steps = @() }
+$script:legacyToolkitJob = @{ name = 'Validate and evaluate SysML model'; conclusion = 'success'; steps = @() }
+$script:openSysMLJob = @{
+    name = 'Validate and evaluate SysML model with OpenSysML'; conclusion = 'failure'
+    steps = @(@{ name = 'Enforce validation and requirements'; conclusion = 'failure' })
+}
 
-$body = New-Comment $run $data '' @()
+$body = New-Comment $run $data '' @($toolkitJob)
 Assert ($body.Contains('v1.2.3') -and $body.Contains('All checks passed.') -and -not $body.Contains('Findings')) 'clean success'
 Assert ($body.Contains([string][char]0x2705)) 'green success check mark'
 Assert ($body.Contains('[**v1.2.3**](https://github.com/Open-MBEE/sysml-toolkit/releases/tag/v1.2.3)')) 'link resolved toolkit release'
+$run.conclusion = 'failure'
+$body = New-Comment $run $data '' @($toolkitJob, $openSysMLJob)
+Assert ($body.Contains('All checks passed.') -and -not $body.Contains('Checks failed.') -and
+    -not $body.Contains('Enforce validation and requirements')) 'OpenSysML failure does not fail toolkit'
+$body = New-Comment $run $data '' @($legacyToolkitJob, $openSysMLJob)
+Assert ($body.Contains('All checks passed.') -and -not $body.Contains('Checks failed.')) 'legacy toolkit job name is recognized'
+$failedToolkitJob = @{ name = $toolkitJob.name; conclusion = 'failure'; steps = @(@{ name = 'Upload report'; conclusion = 'failure' }) }
+$body = New-Comment $run $data '' @($failedToolkitJob, $openSysMLJob)
+Assert ($body.Contains('Checks failed.') -and $body.Contains('Toolkit job result: **failure**') -and
+    $body.Contains('Upload report') -and -not $body.Contains('Enforce validation and requirements')) 'toolkit job failure after successful checks'
+$body = New-Comment $run $data '' @($openSysMLJob)
+Assert ($body.Contains('Checks failed.') -and $body.Contains('Toolkit job result: **unknown**')) 'missing toolkit job is not reported as success'
+$body = New-Comment $run $data '' @($toolkitJob, $toolkitJob)
+Assert ($body.Contains('Checks failed.') -and $body.Contains('Toolkit job result: **unknown**')) 'ambiguous toolkit job is not reported as success'
+$run.conclusion = 'success'
 $data.outputs['validation.json'] = '{"summary":{"errors":0,"warnings":1,"infos":0,"hints":0},"findings":[{"message":"warning @someone <script>"}]}'
-$body = New-Comment $run $data '' @()
+$body = New-Comment $run $data '' @($toolkitJob)
 Assert (-not $body.Contains('All checks passed.') -and $body.Contains('warning') -and
     -not $body.Contains('@someone') -and -not $body.Contains('<script>')) 'warning and untrusted text'
 Assert ($body.Contains([char]::ConvertFromUtf32(0x1f7e0))) 'orange warning indicator'
@@ -42,7 +63,7 @@ $data.statuses.validation = '1'
 $data.statuses.requirements = '1'
 $data.outputs['requirements.txt'] = 'requirement violated @someone <script>'
 $run.conclusion = 'failure'
-$body = New-Comment $run $data '' @(@{ name = 'Validate'; steps = @(@{ name = 'Setup'; conclusion = 'failure' }) })
+$body = New-Comment $run $data '' @(@{ name = $toolkitJob.name; conclusion = 'failure'; steps = @(@{ name = 'Setup'; conclusion = 'failure' }) })
 Assert ($body.Contains([string][char]0x274c)) 'red failure cross'
 Assert ($body.Contains('invalid') -and -not $body.Contains('not json') -and
     -not $body.Contains('<summary>validation output</summary>') -and $body.Contains('exit 1') -and
@@ -137,7 +158,7 @@ function Invoke-GitHub([string] $Path, [string] $Method = 'GET', $Body = $null) 
     if ($Path -match '/actions/runs/100$') { return @{ run_attempt = $script:currentAttempt } }
     if ($Path -match '/actions/workflows/4/runs\?') { return @{ workflow_runs = $script:otherRuns } }
     if ($Path -match '/actions/runs/100/artifacts') { return @{ artifacts = $script:artifactList } }
-    if ($Path -match '/attempts/1/jobs') { return @{ jobs = @() } }
+    if ($Path -match '/attempts/1/jobs') { return @{ jobs = @($script:toolkitJob, $script:openSysMLJob) } }
     if ($Path -match '/issues/12/comments\?') { return $script:comments }
     throw "Unexpected API request: $Path"
 }
