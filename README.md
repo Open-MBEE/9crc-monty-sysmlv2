@@ -13,7 +13,7 @@ https://9crc.com/
 
 ## Validating the models
 
-The models are checked with [sysml-toolkit](https://github.com/Open-MBEE/sysml-toolkit) (`sysmlv2`) against the [SysML v2 standard library](https://github.com/Systems-Modeling/SysML-v2-Release) (release `2026-08`).
+The models are checked with [sysml-toolkit](https://github.com/Open-MBEE/sysml-toolkit) (`sysmlv2`) against the [SysML v2 standard library](https://github.com/Systems-Modeling/SysML-v2-Release) (release `2026-08`). CI validates the model, evaluates computed values, and verifies its requirement satisfaction claims with `sysmlv2 verify`.
 
 The CI workflow also checks them with [OpenSysML](https://github.com/Open-MBEE/OpenSysML), using the standard library bundled with the pinned OpenSysML release: it validates the model (`sysml -validate`), evaluates the computed values listed in `OPENSYSML_EXPRESSIONS` (`sysml -e`) and evaluates the requirements listed in `OPENSYSML_REQUIREMENTS` (`sysml -requirement`).
 
@@ -23,6 +23,7 @@ The CI workflow also checks them with [OpenSysML](https://github.com/Open-MBEE/O
 ```powershell
 .\validate.ps1                 # validate all .sysml files (sysmlv2 check)
 .\validate.ps1 eval --all      # pass any other sysmlv2 command through
+.\validate.ps1 verify          # verify constraints and requirement satisfaction claims
 .\validate.ps1 -Update         # re-download the latest sysml-toolkit, then validate
 ```
 
@@ -32,9 +33,9 @@ If you change the standard library version, update it in both `validate.ps1` (`$
 
 ### Pull request reports
 
-PR validation updates a single bot comment with the toolkit version and either a success message or diagnostic details. Warnings are included even when the checks pass; full output is available in the validation run's artifacts. The same comment then reports OpenSysML: its version and either a success message or its validation findings, the values that did not evaluate and the requirement results. This also supports fork PRs, subject to the repository's workflow-approval settings.
+PR validation updates a single bot comment with the toolkit version and the status of validation, evaluation, and requirement verification. Warnings are included even when the checks pass; full output is available in the validation run's artifacts. The same comment then reports OpenSysML: its version and either a success message or its validation findings, the values that did not evaluate and the requirement results. This also supports fork PRs, subject to the repository's workflow-approval settings.
 
-CI checks and evaluates the models; it does not export model JSON.
+CI checks, evaluates, and verifies the models; it does not export model JSON.
 
 Validation runs on pull requests, pushes to `main`, and manual dispatches. Feature-branch pushes do not trigger a second validation run.
 

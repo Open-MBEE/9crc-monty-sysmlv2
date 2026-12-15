@@ -1,6 +1,6 @@
 # Apollo 11 SysML v2 validation workflow
 #
-# Validates and evaluates the complete model with the matching
+# Validates, evaluates, and verifies the complete model with the matching
 # SysML v2 standard library, then publishes reports as artifacts.
 # SysML v2 kernel: https://github.com/Open-MBEE/sysml-toolkit
 # Uses the latest release: https://github.com/Open-MBEE/sysml-toolkit/releases/latest
@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   validate:
-    name: Validate and evaluate SysML model
+    name: Validate, evaluate, and verify SysML model
     runs-on: ubuntu-latest
 
     env:
@@ -352,6 +352,36 @@ jobs:
           exit 0
 
       # ------------------------------------------------------------
+      # Verify constraints and requirement satisfaction claims
+      # ------------------------------------------------------------
+      - name: Verify requirements
+        id: requirements
+        shell: bash
+        run: |
+          set -uo pipefail
+
+          mapfile -d '' -t FILES \
+            < "${RUNNER_TEMP}/sysml-files.bin"
+
+          set +e
+
+          sysmlv2 verify \
+            --lib "${SYSML_LIB_DIR}" \
+            "${FILES[@]}" \
+            > reports/requirements.txt \
+            2> reports/requirements.stderr
+
+          STATUS=$?
+
+          set -e
+
+          echo "Requirements verification exit code: ${STATUS}"
+          echo "status=${STATUS}" \
+            >> "${GITHUB_OUTPUT}"
+
+          exit 0
+
+      # ------------------------------------------------------------
       # Build GitHub Actions report
       # ------------------------------------------------------------
       - name: Generate report
@@ -360,6 +390,7 @@ jobs:
           FILE_COUNT: ${{ steps.files.outputs.count }}
           VALIDATION_STATUS: ${{ steps.validation.outputs.status }}
           EVALUATION_STATUS: ${{ steps.evaluation.outputs.status }}
+          REQUIREMENTS_STATUS: ${{ steps.requirements.outputs.status }}
         shell: bash
         run: |
           python3 <<'PY'
@@ -504,8 +535,14 @@ jobs:
               "unknown",
           )
 
+          requirements_status = os.environ.get(
+              "REQUIREMENTS_STATUS",
+              "unknown",
+          )
+
           validation_ok = validation_status == "0"
           evaluation_ok = evaluation_status == "0"
+          requirements_ok = requirements_status == "0"
 
           validation_label = (
               "✅ Passed"
@@ -519,9 +556,15 @@ jobs:
               else "❌ Failed"
           )
 
+          requirements_label = (
+              "✅ Passed"
+              if requirements_ok
+              else "❌ Failed"
+          )
+
           overall = (
               "✅ Passed"
-              if validation_ok and evaluation_ok
+              if validation_ok and evaluation_ok and requirements_ok
               else "❌ Failed"
           )
 
@@ -534,6 +577,8 @@ jobs:
           evaluation_stderr = read(
               "evaluation.stderr"
           )
+          requirements = read("requirements.txt")
+          requirements_stderr = read("requirements.stderr")
 
           report = f"""# SysML v2 Model Validation Report
 
@@ -546,6 +591,7 @@ jobs:
           | SysML standard library | {os.environ.get("SYSML_RELEASE_VERSION", "")} |
           | Validation | {validation_label} |
           | Evaluation | {evaluation_label} |
+          | Requirements | {requirements_label} |
           | Overall | **{overall}** |
 
           **Commit:** `{os.environ.get("GITHUB_SHA", "")}`
@@ -586,6 +632,25 @@ jobs:
           ```
           """
 
+          report += f"""
+          ## Requirements
+
+          Exit code: `{requirements_status}`
+
+          ```text
+          {preview(requirements)}
+          ```
+          """
+
+          if requirements_stderr.strip():
+              report += f"""
+          ### Requirements diagnostics
+
+          ```text
+          {preview(requirements_stderr)}
+          ```
+          """
+
           report += """
           ## Files
 
@@ -596,6 +661,8 @@ jobs:
           - `validation.stderr`
           - `evaluation.txt`
           - `evaluation.stderr`
+          - `requirements.txt`
+          - `requirements.stderr`
           - `model-files.txt`
           """
 
@@ -641,6 +708,7 @@ jobs:
         run: |
           VALIDATION="${{ steps.validation.outputs.status }}"
           EVALUATION="${{ steps.evaluation.outputs.status }}"
+          REQUIREMENTS="${{ steps.requirements.outputs.status }}"
 
           FAILED=0
 
@@ -651,6 +719,11 @@ jobs:
 
           if [[ "${EVALUATION}" != "0" ]]; then
             echo "::error::SysML model evaluation failed."
+            FAILED=1
+          fi
+
+          if [[ "${REQUIREMENTS}" != "0" ]]; then
+            echo "::error::SysML requirement verification failed."
             FAILED=1
           fi
 
@@ -665,6 +738,7 @@ jobs:
           TOOLKIT_VERSION: ${{ steps.install.outputs.version }}
           VALIDATION_STATUS: ${{ steps.validation.outputs.status }}
           EVALUATION_STATUS: ${{ steps.evaluation.outputs.status }}
+          REQUIREMENTS_STATUS: ${{ steps.requirements.outputs.status }}
         shell: pwsh
         run: ./.github/scripts/sysml-pr-report.ps1 -Mode Collect
 

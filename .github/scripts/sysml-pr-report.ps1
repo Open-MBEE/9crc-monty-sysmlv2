@@ -9,7 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Marker = '<!-- sysml-v2-validation-summary -->'
-$Checks = @('validation', 'evaluation')
+$Checks = @('validation', 'evaluation', 'requirements')
 $OpenSysMLChecks = @('validation', 'evaluation', 'requirements')
 $OpenSysMLFiles = @('opensysml.sarif', 'opensysml-evaluation.txt')
 $MaxArtifactBytes = 2000000
@@ -30,7 +30,11 @@ function Get-ReportFile([string] $Name) {
 
 function Save-ReportData {
     $outputs = @{}
-    foreach ($name in @('validation.json', 'validation.stderr', 'evaluation.txt', 'evaluation.stderr')) {
+    foreach ($name in @(
+        'validation.json', 'validation.stderr',
+        'evaluation.txt', 'evaluation.stderr',
+        'requirements.txt', 'requirements.stderr'
+    )) {
         $outputs[$name] = Get-ReportFile $name
     }
     $statuses = @{}
@@ -135,7 +139,13 @@ function Read-ReportData($Run, [long] $PrNumber, [string] $Prefix = 'sysml') {
     $name = "$Prefix-pr-comment-data-$($Run.run_attempt)"
     $requiredChecks = if ($Prefix -ceq 'opensysml') { $OpenSysMLChecks } else { $Checks }
     $requiredFiles = if ($Prefix -ceq 'opensysml') { $OpenSysMLFiles }
-        else { @('validation.json', 'validation.stderr', 'evaluation.txt', 'evaluation.stderr') }
+        else {
+            @(
+                'validation.json', 'validation.stderr',
+                'evaluation.txt', 'evaluation.stderr',
+                'requirements.txt', 'requirements.stderr'
+            )
+        }
     $artifacts = @(
         for ($page = 1; ; $page++) {
             $response = Invoke-GitHub "/repos/$env:GITHUB_REPOSITORY/actions/runs/$($Run.id)/artifacts?per_page=100&page=$page"
@@ -291,6 +301,13 @@ function New-Comment($Run, $Data, [string] $ArtifactError, $Jobs) {
             $text += "`n$($finding.severity): ${file}:$($finding.line):$($finding.col) - $($finding.message)"
         }
         Add-Detail $lines 'Validation summary and findings' $text
+    }
+    if ($Data -and $Data.statuses.requirements -cne '0') {
+        $text = $Data.outputs['requirements.txt']
+        if ($Data.outputs['requirements.stderr']) {
+            $text += "`n" + $Data.outputs['requirements.stderr']
+        }
+        Add-Detail $lines 'Requirement verification output' $text
     }
     $lines.Add("`n[View action summary and full report]($($Run.html_url)#summary)")
     return $lines -join "`n"
