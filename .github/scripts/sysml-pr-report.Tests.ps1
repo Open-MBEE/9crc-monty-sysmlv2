@@ -17,10 +17,11 @@ $script:pr = @{
 }
 $script:data = @{
     pr_number = 12; version = 'v1.2.3'
-    statuses = @{ validation = '0'; evaluation = '0' }
+    statuses = @{ validation = '0'; evaluation = '0'; requirements = '0' }
     outputs = @{
         'validation.json' = '{"summary":{"errors":0,"warnings":0,"infos":0,"hints":0},"findings":[]}'
         'validation.stderr' = ''; 'evaluation.txt' = ''; 'evaluation.stderr' = ''
+        'requirements.txt' = ''; 'requirements.stderr' = ''
     }
 }
 
@@ -38,6 +39,8 @@ $data.outputs['validation.stderr'] = 'raw validation diagnostics'
 $data.outputs['evaluation.txt'] = 'raw evaluation output'
 $data.outputs['evaluation.stderr'] = 'raw evaluation diagnostics'
 $data.statuses.validation = '1'
+$data.statuses.requirements = '1'
+$data.outputs['requirements.txt'] = 'requirement violated @someone <script>'
 $run.conclusion = 'failure'
 $body = New-Comment $run $data '' @(@{ name = 'Validate'; steps = @(@{ name = 'Setup'; conclusion = 'failure' }) })
 Assert ($body.Contains([string][char]0x274c)) 'red failure cross'
@@ -45,7 +48,9 @@ Assert ($body.Contains('invalid') -and -not $body.Contains('not json') -and
     -not $body.Contains('<summary>validation output</summary>') -and $body.Contains('exit 1') -and
     $body.Contains('Setup') -and $body.Contains('/actions/runs/100#summary') -and
     -not $body.Contains('raw validation diagnostics') -and -not $body.Contains('raw evaluation output') -and
-    -not $body.Contains('raw evaluation diagnostics')) 'concise failure details with action summary link'
+    -not $body.Contains('raw evaluation diagnostics') -and $body.Contains('Requirement verification output') -and
+    $body.Contains('violated') -and -not $body.Contains('@someone') -and
+    -not $body.Contains('<script>')) 'concise failure details with action summary link'
 $body = New-Comment $run $null 'artifact missing' @()
 Assert ($body.Contains('artifact missing') -and $body.Contains('not completed') -and -not $body.Contains('All checks passed')) 'missing artifact'
 
@@ -97,10 +102,13 @@ $env:PR_NUMBER = '12'
 $env:TOOLKIT_VERSION = 'v1.2.3'
 $env:VALIDATION_STATUS = '0'
 $env:EVALUATION_STATUS = '1'
+$env:REQUIREMENTS_STATUS = '1'
 Save-ReportData
 $collected = Get-Content -Raw (Join-Path $fixtureDir 'sysml-pr-comment.json') | ConvertFrom-Json -AsHashtable
 Assert ($collected.pr_number -eq 12 -and $collected.statuses.evaluation -eq '1' -and
-    $collected.outputs.Contains('validation.json')) 'collect statuses and missing files'
+    $collected.statuses.requirements -eq '1' -and
+    $collected.outputs.Contains('validation.json') -and
+    $collected.outputs.Contains('requirements.txt')) 'collect statuses and missing files'
 
 $reportsDir = Join-Path $fixtureDir 'reports'
 New-Item -ItemType Directory -Path $reportsDir | Out-Null
