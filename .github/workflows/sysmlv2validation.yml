@@ -764,10 +764,6 @@ jobs:
         rock::AxleAssembly::overallRatio
         rock::Crawler::frontAxel.overallRatio
         rock::Crawler::axleSpeed
-      # Requirements to evaluate, one per line.
-      OPENSYSML_REQUIREMENTS: |
-        requirements::speedLimits
-        requirements::gearRatioLimit
 
     steps:
       - name: Checkout repository
@@ -845,26 +841,16 @@ jobs:
           set -uo pipefail
 
           FAILED=0
-          INDEX=0
-          : > reports/opensysml-requirements.txt
+          echo '$ sysml -satisfy .' > reports/opensysml-requirements.txt
 
-          while IFS= read -r REQUIREMENT; do
-            [[ -z "${REQUIREMENT}" ]] && continue
+          if ! sysml -satisfy . >> reports/opensysml-requirements.txt 2>&1; then
+            FAILED=1
+          fi
 
-            echo "\$ sysml -requirement \"${REQUIREMENT}\" ." \
-              >> reports/opensysml-requirements.txt
-
-            if ! sysml -requirement "${REQUIREMENT}" . \
-              >> reports/opensysml-requirements.txt 2>&1; then
-              FAILED=$((FAILED + 1))
-            fi
-
-            # The same verdict as JSON, for the PR comment.
-            INDEX=$((INDEX + 1))
-            sysml -requirement "${REQUIREMENT}" -json . \
-              > "reports/opensysml-requirement-${INDEX}.json" \
-              2> /dev/null || true
-          done <<< "${OPENSYSML_REQUIREMENTS}"
+          # The same verdict as JSON, for the PR comment.
+          sysml -satisfy -json . \
+            > reports/opensysml-requirement-1.json \
+            2> /dev/null || true
 
           cat reports/opensysml-requirements.txt
           echo "failed=${FAILED}" >> "${GITHUB_OUTPUT}"
