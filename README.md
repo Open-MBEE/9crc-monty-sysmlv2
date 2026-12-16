@@ -15,8 +15,7 @@ https://9crc.com/
 
 The models are checked with [sysml-toolkit](https://github.com/Open-MBEE/sysml-toolkit) (`sysmlv2`) against the [SysML v2 standard library](https://github.com/Systems-Modeling/SysML-v2-Release) (release `2026-08`). CI validates the model, evaluates computed values, and verifies its requirement satisfaction claims with `sysmlv2 verify`.
 
-The CI workflow also checks them with [OpenSysML](https://github.com/Open-MBEE/OpenSysML), using the standard library bundled with the pinned OpenSysML release: it validates the model (`sysml -validate`), evaluates the computed values listed in `OPENSYSML_EXPRESSIONS` (`sysml -e`) and evaluates the requirements listed in `OPENSYSML_REQUIREMENTS` (`sysml -requirement`).
-
+The CI workflow also checks them with [OpenSysML](https://github.com/Open-MBEE/OpenSysML), using the standard library bundled with the pinned OpenSysML release: it validates the model (`sysml -validate`), evaluates the computed values listed in `OPENSYSML_EXPRESSIONS` (`sysml -e`), and verifies the model's requirement satisfaction assertions (`sysml -satisfy .`).
 
 ### Locally (Windows / PowerShell)
 
@@ -44,7 +43,7 @@ The read-only validation workflow uploads reporting data. A separate `workflow_r
 To test before merging, open a PR in this repository and wait for its **SysML v2 Validation** run. Check its summary and its `sysml-pr-comment-data-<attempt>` and `opensysml-pr-comment-data-<attempt>` artifacts, then preview the proposed comment from the PR branch without posting:
 
 ```powershell
-$env:GITHUB_REPOSITORY = 'danielsiegl/9crc-monty-sysmlv2-openmbee'
+$env:GITHUB_REPOSITORY = 'Open-MBEE/9crc-monty-sysmlv2'
 $env:GH_TOKEN = gh auth token
 .\.github\scripts\sysml-pr-report.ps1 -Mode Preview -RunId <validation-run-id>
 ```
