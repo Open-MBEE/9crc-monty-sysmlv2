@@ -3,94 +3,94 @@ package rock {
     private import SI::second;
 
     // TrigFunctions::pi has no value in the standard library, so the evaluator cannot use it
-    attribute pi : Real = 3.14159;
+    attribute pi defined by Real = 3.14159;
 
     part def TransmissionStage {
-        part inputGear : Gear {
-            attribute :>> toothCount;
+        part inputGear defined by Gear {
+            attribute redefines toothCount;
         }
-        part outputGear : Gear {
-            attribute :>> toothCount;
+        part outputGear defined by Gear {
+            attribute redefines toothCount;
         }
-        attribute gearRatio : Real = outputGear.toothCount / inputGear.toothCount;
+        attribute gearRatio defined by Real = outputGear.toothCount / inputGear.toothCount;
     }
     part def Gear {
         attribute toothCount;
     }
     part def AxleAssembly {
-        attribute overallRatio : Real = transmission.transmissionRatio * portaKnuckle.transmissionStage.gearRatio;
+        attribute overallRatio defined by Real = transmission.transmissionRatio * portaKnuckle.transmissionStage.gearRatio;
         part housing;
         part transmission {
-            part primaryTransmissionStage : TransmissionStage {
-                part :>> inputGear {
-                    attribute :>> toothCount = 14;
+            part primaryTransmissionStage defined by TransmissionStage {
+                part redefines inputGear {
+                    attribute redefines toothCount = 14;
                 }
-                part :>> outputGear {
-                    attribute :>> toothCount = 38;
-                }
-            }
-            part secondaryTransmissionStage : TransmissionStage {
-                part :>> inputGear {
-                    attribute :>> toothCount = 15;
-                }
-                part :>> outputGear {
-                    attribute :>> toothCount = 46;
+                part redefines outputGear {
+                    attribute redefines toothCount = 38;
                 }
             }
-            part thirdTransmissionStage : TransmissionStage {
-                part :>> inputGear {
-                    attribute :>> toothCount = 15;
+            part secondaryTransmissionStage defined by TransmissionStage {
+                part redefines inputGear {
+                    attribute redefines toothCount = 15;
                 }
-                part :>> outputGear {
-                    attribute :>> toothCount = 45;
+                part redefines outputGear {
+                    attribute redefines toothCount = 46;
                 }
             }
-            attribute transmissionRatio : $::ScalarValues::Real = primaryTransmissionStage.gearRatio * secondaryTransmissionStage.gearRatio * thirdTransmissionStage.gearRatio;
+            part thirdTransmissionStage defined by TransmissionStage {
+                part redefines inputGear {
+                    attribute redefines toothCount = 15;
+                }
+                part redefines outputGear {
+                    attribute redefines toothCount = 45;
+                }
+            }
+            attribute transmissionRatio defined by $::ScalarValues::Real = primaryTransmissionStage.gearRatio * secondaryTransmissionStage.gearRatio * thirdTransmissionStage.gearRatio;
         }
 
         part portaKnuckle {
             attribute side;
-            part transmissionStage : TransmissionStage {
-                part :>> inputGear {
-                    attribute :>> toothCount = 15;
+            part transmissionStage defined by TransmissionStage {
+                part redefines inputGear {
+                    attribute redefines toothCount = 15;
                 }
-                part :>> outputGear {
-                    attribute :>> toothCount = 37;
+                part redefines outputGear {
+                    attribute redefines toothCount = 37;
                 }
             }
         }
-        part leftportaKnuckle :> portaKnuckle {
-            attribute :>> side = "driver";
+        part leftportaKnuckle subsets portaKnuckle {
+            attribute redefines side = "driver";
         }
-        part rightportaKnuckle :> portaKnuckle {
-            attribute :>> side = "driver";
+        part rightportaKnuckle subsets portaKnuckle {
+            attribute redefines side = "driver";
         }
 
-        ref part wheels : Wheel[2];
+        ref part wheels defined by Wheel[2];
         part motor[1] {
-            attribute maxRPM : ISQSpaceTime::AngularFrequencyValue = (30000 / 60) [second ^ -1];
+            attribute maxRPM defined by ISQSpaceTime::AngularFrequencyValue = (30000 / 60) [second ^ -1];
         }
     }
 
     part def Wheel {
-        attribute diameter : ISQ::LengthValue;
-        attribute circumference : ISQ::LengthValue = diameter * pi;
+        attribute diameter defined by ISQ::LengthValue;
+        attribute circumference defined by ISQ::LengthValue = diameter * pi;
     }
 
     part def Crawler {
-        part frontAxel : AxleAssembly {
-            part :>> wheels :> Crawler::wheels;
+        part frontAxel defined by AxleAssembly {
+            part redefines wheels subsets Crawler::wheels;
         }
-        part rearAxel : AxleAssembly {
-            part :>> wheels :> Crawler::wheels;
+        part rearAxel defined by AxleAssembly {
+            part redefines wheels subsets Crawler::wheels;
         }
         // single-valued wheel size: a chain through wheels[4] / frontAxel.wheels[2]
         // is a collection and evaluates to <indeterminate>, so bind every wheel to this
-        attribute wheelDiameter : ISQ::LengthValue = 4.75 [USCustomaryUnits::inch];
-        part wheels : Wheel[4] {
-            attribute :>> diameter = wheelDiameter;
+        attribute wheelDiameter defined by ISQ::LengthValue = 4.75 [USCustomaryUnits::inch];
+        part wheels defined by Wheel[4] {
+            attribute redefines diameter = wheelDiameter;
         }
-        attribute axleSpeed : ISQ::SpeedValue = frontAxel.motor.maxRPM / frontAxel.overallRatio * wheelDiameter * rock::pi;
+        attribute axleSpeed defined by ISQ::SpeedValue = frontAxel.motor.maxRPM / frontAxel.overallRatio * wheelDiameter * rock::pi;
     }
 }
 
@@ -101,10 +101,10 @@ package requirements {
     private import rock::Crawler;
     requirement <'REQ-SPD-001'> speedLimits {
         doc /*The vehicle shall be able to achieve a maximum speed between [minimalAchiveableTopSpeed] and [maximalPermittedTopSpeed]"*/
-        subject vehicle : Crawler;
+        subject vehicle defined by Crawler;
 
-        attribute minimalAchiveableTopSpeed : ISQ::SpeedValue = 5 [mph];
-        attribute maximalPermittedTopSpeed : ISQ::SpeedValue = 20 [mph];
+        attribute minimalAchiveableTopSpeed defined by ISQ::SpeedValue = 5 [mph];
+        attribute maximalPermittedTopSpeed defined by ISQ::SpeedValue = 20 [mph];
 
         assert constraint {
             minimalAchiveableTopSpeed <= maximalPermittedTopSpeed
@@ -118,10 +118,10 @@ package requirements {
         doc /*The axle assembly shall have a gear ratio between [minGearRatio] and [maxGearRatio] */
         comment clarify /* Why this requirement? Could it be the actual
           requirement is to enable a certain max torque at the wheels? */
-        subject axleAssemblySubject : AxleAssembly;
+        subject axleAssemblySubject defined by AxleAssembly;
 
-        attribute minGearRatio : Real = 60;
-        attribute maxGearRatio : Real = 100;
+        attribute minGearRatio defined by Real = 60;
+        attribute maxGearRatio defined by Real = 100;
         assert constraint {
           minGearRatio <= maxGearRatio
         }
@@ -131,7 +131,7 @@ package requirements {
     }
 
     // Concrete context usages for evaluating the requirements.
-    part crawler : Crawler;
+    part crawler defined by Crawler;
 
     assert satisfy speedLimits by crawler;
     assert satisfy gearRatioLimit by crawler.frontAxel;
