@@ -1,7 +1,7 @@
 package MontySteeringExample {
     private import ScalarValues::*;
 
-    // 1. Definitionen (Typen)
+    // 1. Definitions (Types)
     port def TorquePort {
         out attribute torqueNm : Real;
     }
@@ -17,7 +17,7 @@ package MontySteeringExample {
         }
     }
 
-    // 2. Anforderung
+    // 2. Requirement
     requirement def MinSteeringTorqueReq {
         subject servo : SteeringServo;
         require constraint { servo.maxTorqueNm >= 2.0 }
